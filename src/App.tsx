@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Header } from './components/Header';
+import {
+  RotateCcw,
+  RotateCw,
+  LayoutTemplate,
+  Upload,
+  Layers,
+  Copy,
+  Check,
+  Download,
+  HelpCircle,
+} from 'lucide-react';
+import { Header, MainTab } from './components/Header';
 import { Toolbar } from './components/Toolbar';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
 import { TextPropertiesPanel } from './components/TextPropertiesPanel';
@@ -9,32 +20,37 @@ import { TemplateModal } from './components/TemplateModal';
 import { ExportModal } from './components/ExportModal';
 import { LayerListModal } from './components/LayerListModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
-import { DataEngineeringLab } from './components/DataEngineeringLab';
+import { PhotoCheckerView } from './components/PhotoCheckerView';
+import { DeveloperDrawer } from './components/DeveloperDrawer';
 import { MEME_TEMPLATES } from './utils/templates';
-import { 
-  EditorLayer, 
-  TextLayer, 
-  PatchLayer, 
-  StickerLayer, 
-  BrushStrokeLayer, 
-  ToolMode, 
-  MemeTemplate 
+import { activeModelWeights, MLModelWeights } from './utils/mlDetector';
+import {
+  EditorLayer,
+  TextLayer,
+  PatchLayer,
+  StickerLayer,
+  BrushStrokeLayer,
+  ToolMode,
+  MemeTemplate,
 } from './types';
 import { renderLayer, applyCanvasFilter } from './utils/canvasRenderer';
 
 export const App: React.FC = () => {
-  // App Mode: 'studio' (Meme Editor) vs 'lab' (Data Engineering & ML Forensic Lab)
-  const [appMode, setAppMode] = useState<'studio' | 'lab'>('studio');
+  // Primary Navigation: "Cek Foto" (default) vs "Edit Meme"
+  const [activeTab, setActiveTab] = useState<MainTab>('check');
+  const [isDeveloperDrawerOpen, setIsDeveloperDrawerOpen] = useState<boolean>(false);
+  const [modelWeights, setModelWeights] = useState<MLModelWeights>({ ...activeModelWeights });
 
-  // Current Template or Uploaded Image
+  // Studio Template / Uploaded Image
   const [currentTemplate, setCurrentTemplate] = useState<MemeTemplate>(MEME_TEMPLATES[0]);
   const [uploadedImage, setUploadedImage] = useState<HTMLImageElement | null>(null);
+  const studioFileInputRef = useRef<HTMLInputElement>(null);
 
   // Canvas Dimensions for Ivan Gunawan meme (736 x 731)
   const [canvasWidth, setCanvasWidth] = useState<number>(736);
   const [canvasHeight, setCanvasHeight] = useState<number>(731);
 
-  // Layers & Selection (Foto asli murni tanpa ditimpa awal)
+  // Layers & Selection
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
 
@@ -42,7 +58,7 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<EditorLayer[][]>([[]]);
   const [historyIndex, setHistoryIndex] = useState<number>(0);
 
-  // Compute responsive zoom for mobile screens
+  // Responsive zoom for mobile screens
   const getResponsiveZoom = (w: number = 736) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       return Math.min(0.9, Math.max(0.24, (window.innerWidth - 24) / w));
@@ -52,10 +68,12 @@ export const App: React.FC = () => {
 
   // Active Tool Mode
   const [toolMode, setToolMode] = useState<ToolMode>('select');
-  const [currentFilter, setCurrentFilter] = useState<'none' | 'meme_boost' | 'deep_fried' | 'photocopy' | 'vintage'>('none');
+  const [currentFilter, setCurrentFilter] = useState<
+    'none' | 'meme_boost' | 'deep_fried' | 'photocopy' | 'vintage'
+  >('none');
   const [zoom, setZoom] = useState<number>(() => getResponsiveZoom(736));
 
-  // Mount hook to automatically load the real Ivan Gunawan meme on home page
+  // Load default Ivan Gunawan base image for Edit Meme studio
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
@@ -67,7 +85,7 @@ export const App: React.FC = () => {
     img.src = '/assets/aistudio/image_232299d1.png';
   }, []);
 
-  // Resize listener to adapt zoom
+  // Adapt zoom on resize
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth < 768) {
@@ -78,7 +96,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, [canvasWidth]);
 
-  // Modals
+  // Studio Modals
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isLayersModalOpen, setIsLayersModalOpen] = useState(false);
@@ -88,14 +106,16 @@ export const App: React.FC = () => {
   // Eyedropper target tracking
   const [eyedropperTarget, setEyedropperTarget] = useState<string | null>(null);
 
-  // Save history snapshot
-  const pushHistory = useCallback((newLayers: EditorLayer[]) => {
-    setHistory((prev) => {
-      const upToCurrent = prev.slice(0, historyIndex + 1);
-      return [...upToCurrent, newLayers];
-    });
-    setHistoryIndex((prev) => prev + 1);
-  }, [historyIndex]);
+  const pushHistory = useCallback(
+    (newLayers: EditorLayer[]) => {
+      setHistory((prev) => {
+        const upToCurrent = prev.slice(0, historyIndex + 1);
+        return [...upToCurrent, newLayers];
+      });
+      setHistoryIndex((prev) => prev + 1);
+    },
+    [historyIndex]
+  );
 
   const handleUndo = () => {
     if (historyIndex > 0) {
@@ -113,7 +133,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // Add Layer Helpers
   const handleAddText = () => {
     const newText: TextLayer = {
       id: `text-${Date.now()}`,
@@ -198,7 +217,6 @@ export const App: React.FC = () => {
     pushHistory(updated);
   };
 
-  // Layer Modification
   const handleUpdateLayer = (id: string, updatedProps: Partial<EditorLayer>) => {
     setLayers((prev) =>
       prev.map((l) => (l.id === id ? ({ ...l, ...updatedProps } as EditorLayer) : l))
@@ -265,7 +283,6 @@ export const App: React.FC = () => {
     pushHistory(updated);
   };
 
-  // Eyedropper Trigger from Properties Panel
   const handleTriggerEyedropper = (targetProp: string) => {
     setEyedropperTarget(targetProp);
     setToolMode('eyedropper');
@@ -279,7 +296,6 @@ export const App: React.FC = () => {
     setEyedropperTarget(null);
   };
 
-  // Template switch
   const handleSelectTemplate = (template: MemeTemplate) => {
     setCurrentTemplate(template);
 
@@ -318,7 +334,6 @@ export const App: React.FC = () => {
     setHistoryIndex(0);
   };
 
-  // Handle Image Upload
   const handleLoadImageFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -341,7 +356,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // Export & Copy Helpers
   const generateExportDataUrl = useCallback(
     (format: 'image/png' | 'image/jpeg', quality: number): string => {
       const exportCanvas = document.createElement('canvas');
@@ -350,7 +364,6 @@ export const App: React.FC = () => {
       const ctx = exportCanvas.getContext('2d');
       if (!ctx) return '';
 
-      // 1. Draw base
       if (uploadedImage) {
         ctx.drawImage(uploadedImage, 0, 0, canvasWidth, canvasHeight);
       } else if (currentTemplate) {
@@ -360,10 +373,8 @@ export const App: React.FC = () => {
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
       }
 
-      // 2. Draw all layers without selection highlights
       layers.forEach((l) => renderLayer(ctx, l, false));
 
-      // 3. Filter
       if (currentFilter !== 'none') {
         applyCanvasFilter(ctx, canvasWidth, canvasHeight, currentFilter);
       }
@@ -372,31 +383,6 @@ export const App: React.FC = () => {
     },
     [canvasWidth, canvasHeight, uploadedImage, currentTemplate, layers, currentFilter]
   );
-
-  const getStudioRenderedCanvas = useCallback((): HTMLCanvasElement | null => {
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = canvasWidth;
-    exportCanvas.height = canvasHeight;
-    const ctx = exportCanvas.getContext('2d');
-    if (!ctx) return null;
-
-    if (uploadedImage) {
-      ctx.drawImage(uploadedImage, 0, 0, canvasWidth, canvasHeight);
-    } else if (currentTemplate) {
-      currentTemplate.generateBaseCanvas(ctx, canvasWidth, canvasHeight);
-    } else {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    }
-
-    layers.forEach((l) => renderLayer(ctx, l, false));
-
-    if (currentFilter !== 'none') {
-      applyCanvasFilter(ctx, canvasWidth, canvasHeight, currentFilter);
-    }
-
-    return exportCanvas;
-  }, [canvasWidth, canvasHeight, uploadedImage, currentTemplate, layers, currentFilter]);
 
   const handleQuickCopy = async () => {
     const url = generateExportDataUrl('image/png', 1.0);
@@ -413,8 +399,10 @@ export const App: React.FC = () => {
     }
   };
 
-  // Keyboard Shortcuts Listener
+  // Keyboard shortcuts active only inside Edit Meme tab
   useEffect(() => {
+    if (activeTab !== 'edit' || isDeveloperDrawerOpen) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)) {
         return;
@@ -469,131 +457,230 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedLayerId, layers, historyIndex, history]);
+  }, [activeTab, isDeveloperDrawerOpen, selectedLayerId, layers, historyIndex, history]);
 
-  // Handle transfer from ML Lab to Studio
-  const handleSendFromLabToStudio = (img: HTMLImageElement) => {
+  // Transfer image from Cek Foto directly into Edit Meme
+  const handleOpenInEditor = (img: HTMLImageElement) => {
     setUploadedImage(img);
     setCanvasWidth(img.width);
     setCanvasHeight(img.height);
-    // Clear old layers since user is now editing the inpainted/analyzed base
+    setZoom(getResponsiveZoom(img.width));
     setLayers([]);
     setSelectedLayerId(null);
     setHistory([[]]);
     setHistoryIndex(0);
-    setAppMode('studio');
+    setActiveTab('edit');
   };
 
   const activeLayer = layers.find((l) => l.id === selectedLayerId);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100 font-sans">
-      {/* Header */}
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      {/* Minimal 2-Tab Header + Mode Pengembang Gear */}
       <Header
-        appMode={appMode}
-        onSetAppMode={setAppMode}
-        onOpenTemplates={() => setIsTemplateModalOpen(true)}
-        onOpenExport={() => setIsExportModalOpen(true)}
-        onOpenShortcuts={() => setIsShortcutsModalOpen(true)}
-        onOpenLayers={() => setIsLayersModalOpen(true)}
-        onUploadImage={handleUploadImage}
-        onQuickCopy={handleQuickCopy}
-        isCopied={isQuickCopied}
-        canUndo={historyIndex > 0}
-        canRedo={historyIndex < history.length - 1}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        layersCount={layers.length}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenDeveloperDrawer={() => setIsDeveloperDrawerOpen(true)}
       />
 
-      {/* Main Workspace Body */}
-      {appMode === 'studio' ? (
-        <div className="flex-1 flex overflow-hidden relative">
-          {/* Left Toolbar */}
-          <Toolbar
-            currentMode={toolMode}
-            onSetMode={setToolMode}
-            onAddText={handleAddText}
-            onAddPatch={handleAddPatch}
-            onAddSticker={handleAddSticker}
-            currentFilter={currentFilter}
-            onSetFilter={setCurrentFilter}
-            zoom={zoom}
-            onZoomIn={() => setZoom((z) => Math.min(2.5, z + 0.15))}
-            onZoomOut={() => setZoom((z) => Math.max(0.2, z - 0.15))}
-            onResetZoom={() => setZoom(getResponsiveZoom())}
-            onOpenLab={() => setAppMode('lab')}
-          />
-
-          {/* Central Canvas Workspace */}
-          <CanvasWorkspace
-            currentTemplate={currentTemplate}
-            uploadedImage={uploadedImage}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            layers={layers}
-            selectedLayerId={selectedLayerId}
-            onSelectLayer={setSelectedLayerId}
-            onUpdateLayer={handleUpdateLayer}
-            onAddBrushStroke={handleAddBrushStroke}
-            toolMode={toolMode}
-            onSetToolMode={setToolMode}
-            eyedropperTarget={eyedropperTarget}
-            onColorPicked={handleColorPicked}
-            currentFilter={currentFilter}
-            zoom={zoom}
-            onPasteImage={handleLoadImageFile}
-          />
-
-          {/* Right Properties Panel based on active layer */}
-          {activeLayer && activeLayer.type === 'text' && (
-            <TextPropertiesPanel
-              layer={activeLayer as TextLayer}
-              onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
-              onDelete={() => handleDeleteLayer(activeLayer.id)}
-              onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
-              onBringForward={() => handleMoveLayerUp(activeLayer.id)}
-              onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
-              onTriggerEyedropper={handleTriggerEyedropper}
-              onClose={() => setSelectedLayerId(null)}
-            />
-          )}
-
-          {activeLayer && activeLayer.type === 'patch' && (
-            <PatchPropertiesPanel
-              layer={activeLayer as PatchLayer}
-              onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
-              onDelete={() => handleDeleteLayer(activeLayer.id)}
-              onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
-              onBringForward={() => handleMoveLayerUp(activeLayer.id)}
-              onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
-              onTriggerEyedropper={handleTriggerEyedropper}
-              onClose={() => setSelectedLayerId(null)}
-            />
-          )}
-
-          {activeLayer && activeLayer.type === 'sticker' && (
-            <StickerPropertiesPanel
-              layer={activeLayer as StickerLayer}
-              onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
-              onDelete={() => handleDeleteLayer(activeLayer.id)}
-              onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
-              onBringForward={() => handleMoveLayerUp(activeLayer.id)}
-              onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
-              onClose={() => setSelectedLayerId(null)}
-            />
-          )}
-        </div>
-      ) : (
-        /* Data Engineering & ML Forensic Lab */
-        <DataEngineeringLab
-          currentStudioCanvas={getStudioRenderedCanvas()}
-          onSendToStudio={handleSendFromLabToStudio}
-          onClose={() => setAppMode('studio')}
+      {/* Main Content Area */}
+      <div className={activeTab === 'check' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'}>
+        <PhotoCheckerView
+          modelWeights={modelWeights}
+          onOpenInEditor={handleOpenInEditor}
         />
+      </div>
+
+      {activeTab === 'edit' && (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          {/* Contextual Studio Action Bar */}
+          <div className="h-12 bg-zinc-950 border-b border-zinc-800/80 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={historyIndex <= 0}
+                aria-label="Urungkan"
+                title="Undo (Ctrl+Z)"
+                className={`p-2 rounded-lg transition-colors ${
+                  historyIndex > 0
+                    ? 'text-zinc-300 hover:bg-zinc-900'
+                    : 'text-zinc-600 cursor-not-allowed'
+                }`}
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={historyIndex >= history.length - 1}
+                aria-label="Ulangi"
+                title="Redo (Ctrl+Y)"
+                className={`p-2 rounded-lg transition-colors ${
+                  historyIndex < history.length - 1
+                    ? 'text-zinc-300 hover:bg-zinc-900'
+                    : 'text-zinc-600 cursor-not-allowed'
+                }`}
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
+
+              <div className="h-4 w-px bg-zinc-800 mx-1" />
+
+              <button
+                type="button"
+                onClick={() => setIsTemplateModalOpen(true)}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LayoutTemplate className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Template</span>
+              </button>
+
+              <input
+                ref={studioFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUploadImage}
+              />
+              <button
+                type="button"
+                onClick={() => studioFileInputRef.current?.click()}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Foto</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsLayersModalOpen(true)}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Layers className="w-3.5 h-3.5 text-zinc-400" />
+                <span className="tabular-nums">Layer ({layers.length})</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsShortcutsModalOpen(true)}
+                aria-label="Pintasan keyboard"
+                title="Pintasan Keyboard"
+                className="p-2 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition-colors"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleQuickCopy}
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                {isQuickCopied ? (
+                  <Check className="w-3.5 h-3.5 text-amber-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                )}
+                <span>{isQuickCopied ? 'Tersalin' : 'Salin'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsExportModalOpen(true)}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Unduh</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Studio Editor Workspace */}
+          <div className="flex-1 flex overflow-hidden relative">
+            <Toolbar
+              currentMode={toolMode}
+              onSetMode={setToolMode}
+              onAddText={handleAddText}
+              onAddPatch={handleAddPatch}
+              onAddSticker={handleAddSticker}
+              currentFilter={currentFilter}
+              onSetFilter={setCurrentFilter}
+              zoom={zoom}
+              onZoomIn={() => setZoom((z) => Math.min(2.5, z + 0.15))}
+              onZoomOut={() => setZoom((z) => Math.max(0.2, z - 0.15))}
+              onResetZoom={() => setZoom(getResponsiveZoom(canvasWidth))}
+            />
+
+            <CanvasWorkspace
+              currentTemplate={currentTemplate}
+              uploadedImage={uploadedImage}
+              canvasWidth={canvasWidth}
+              canvasHeight={canvasHeight}
+              layers={layers}
+              selectedLayerId={selectedLayerId}
+              onSelectLayer={setSelectedLayerId}
+              onUpdateLayer={handleUpdateLayer}
+              onAddBrushStroke={handleAddBrushStroke}
+              toolMode={toolMode}
+              onSetToolMode={setToolMode}
+              eyedropperTarget={eyedropperTarget}
+              onColorPicked={handleColorPicked}
+              currentFilter={currentFilter}
+              zoom={zoom}
+              onPasteImage={handleLoadImageFile}
+            />
+
+            {activeLayer && activeLayer.type === 'text' && (
+              <TextPropertiesPanel
+                layer={activeLayer as TextLayer}
+                onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
+                onDelete={() => handleDeleteLayer(activeLayer.id)}
+                onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
+                onBringForward={() => handleMoveLayerUp(activeLayer.id)}
+                onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
+                onTriggerEyedropper={handleTriggerEyedropper}
+                onClose={() => setSelectedLayerId(null)}
+              />
+            )}
+
+            {activeLayer && activeLayer.type === 'patch' && (
+              <PatchPropertiesPanel
+                layer={activeLayer as PatchLayer}
+                onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
+                onDelete={() => handleDeleteLayer(activeLayer.id)}
+                onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
+                onBringForward={() => handleMoveLayerUp(activeLayer.id)}
+                onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
+                onTriggerEyedropper={handleTriggerEyedropper}
+                onClose={() => setSelectedLayerId(null)}
+              />
+            )}
+
+            {activeLayer && activeLayer.type === 'sticker' && (
+              <StickerPropertiesPanel
+                layer={activeLayer as StickerLayer}
+                onChange={(upd) => handleUpdateLayer(activeLayer.id, upd)}
+                onDelete={() => handleDeleteLayer(activeLayer.id)}
+                onDuplicate={() => handleDuplicateLayer(activeLayer.id)}
+                onBringForward={() => handleMoveLayerUp(activeLayer.id)}
+                onSendBackward={() => handleMoveLayerDown(activeLayer.id)}
+                onClose={() => setSelectedLayerId(null)}
+              />
+            )}
+          </div>
+        </div>
       )}
 
-      {/* Modals */}
+      {/* Developer Mode Drawer (Data Lake & Scraper + MLOps) */}
+      <DeveloperDrawer
+        isOpen={isDeveloperDrawerOpen}
+        onClose={() => setIsDeveloperDrawerOpen(false)}
+        onModelUpdated={(weights) => setModelWeights(weights)}
+      />
+
+      {/* Studio Modals */}
       <TemplateModal
         isOpen={isTemplateModalOpen}
         onClose={() => setIsTemplateModalOpen(false)}

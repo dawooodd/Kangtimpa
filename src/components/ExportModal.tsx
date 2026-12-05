@@ -159,8 +159,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               >
                 {isCopied ? (
                   <>
-                    <Check className="w-4 h-4 text-emerald-400" />
-                    <span className="text-emerald-400">Tersalin ke Clipboard!</span>
+                    <Check className="w-4 h-4 text-amber-400" />
+                    <span className="text-amber-400">Tersalin ke Clipboard!</span>
                   </>
                 ) : (
                   <>

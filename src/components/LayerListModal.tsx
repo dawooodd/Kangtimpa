@@ -51,11 +51,11 @@ export const LayerListModal: React.FC<LayerListModalProps> = ({
       case 'text':
         return <Type className="w-4 h-4 text-amber-400" />;
       case 'patch':
-        return <Square className="w-4 h-4 text-orange-400" />;
+        return <Square className="w-4 h-4 text-zinc-300" />;
       case 'sticker':
-        return <Stamp className="w-4 h-4 text-red-400" />;
+        return <Stamp className="w-4 h-4 text-zinc-300" />;
       case 'brush_stroke':
-        return <Paintbrush className="w-4 h-4 text-purple-400" />;
+        return <Paintbrush className="w-4 h-4 text-zinc-300" />;
       default:
         return <Layers className="w-4 h-4 text-zinc-400" />;
     }
